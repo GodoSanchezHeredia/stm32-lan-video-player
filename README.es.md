@@ -28,9 +28,43 @@ sudo apt install python3 python3-tk ffmpeg
 | PC | `192.168.4.10` | `255.255.255.0` (/24) |
 | STM32 | `192.168.4.20` | `255.255.255.0` (/24) |
 
-La placa usa una IP fija, sin DHCP y con puerta de enlace `0.0.0.0`. Si necesitas cambiar su IPv4, edita `init_network()` en [media_player.c](Core/Src/media_player.c), recompila y usa la nueva IP en el emisor.
+Los valores de la tabla corresponden a la configuración de fábrica para una conexión directa. La placa arranca con la IP fija `192.168.4.20` hasta que guardes otra configuración por USB.
 
 `stm32-lan-video-player.ioc` describe la configuración inicial de la placa. Compila las fuentes incluidas en el repositorio. Si regeneras con CubeMX, revisa y conserva la integración de LwIP, SAI2 y DMA, la configuración MPU, los scripts de enlace y las llamadas al reproductor.
+
+## Configurar la IP por USB
+
+1. Conecta al PC el **USB del ST-LINK**. El configurador usa su puerto serie virtual. [Manual oficial de la placa](https://www.st.com/resource/en/user_manual/um1907-discovery-kit-for-stm32f7-series-with-stm32f746ng-mcu-stmicroelectronics.pdf)
+2. Abre el configurador, selecciona el puerto serie y pulsa **Consultar** para ver el modo y la IP activos.
+3. Elige **DHCP** o **IP fija**. Para IP fija, escribe la IPv4 y la máscara. Deja vacía la puerta de enlace para una conexión directa, o indica la de tu red.
+4. Detén cualquier envío y deja que termine la reproducción en curso. Pulsa **Guardar y aplicar**. La placa guarda el cambio en Flash y se reinicia. Pulsa **Consultar** para ver la IP que debes usar en el emisor.
+
+En modo DHCP, conecta la placa a una red con servidor DHCP. Si pasan 10 segundos con enlace Ethernet y sin una IP asignada, la placa usa `192.168.4.20/24` como respaldo hasta que vuelva a conectarse el cable. Si el configurador muestra **esperando una IP por DHCP**, vuelve a consultar después de unos segundos. La configuración sobrevive al apagado. Un borrado completo de la Flash restaura los valores de fábrica.
+
+**Windows (PowerShell)**
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install pyserial
+.\utils\windows\configurar_red.bat
+```
+
+**Ubuntu**
+
+```sh
+sudo apt install python3-serial python3-tk
+./utils/linux/configurar_red.sh
+```
+
+El puerto suele aparecer como `COM` seguido de un número en Windows o como `/dev/ttyACM0` en Ubuntu. Si Ubuntu rechaza el acceso al puerto y pertenece al grupo `dialout`, añade tu usuario con `sudo usermod -aG dialout "$USER"` y vuelve a iniciar sesión.
+
+También puedes usar una terminal serie a **115200 baudios, 8N1**, sin control de flujo. Envía un comando por línea y espera su respuesta antes de enviar otro.
+
+| Comando | Acción |
+| --- | --- |
+| `show` | Consulta el modo, el enlace y la IP activa |
+| `dhcp` | Guarda DHCP y reinicia la placa |
+| `static 192.168.1.50 255.255.255.0 192.168.1.1` | Guarda IP, máscara y puerta de enlace. La puerta de enlace se puede omitir |
 
 ## Convertir un video y enviarlo
 
@@ -55,7 +89,7 @@ Para abrir la interfaz gráfica, haz doble clic en `utils\windows\enviar_video.b
 `utils/linux/enviar_video` es el ejecutable para Ubuntu 24.04 x86-64. Ábrelo sin argumentos para usar la interfaz gráfica en una sesión de escritorio. Si descargaste el proyecto como ZIP y los archivos perdieron sus permisos de ejecución, restáuralos antes de seguir los ejemplos:
 
 ```sh
-chmod +x utils/linux/convertir_video.sh utils/linux/enviar_video utils/linux/enviar_video.sh
+chmod +x utils/linux/configurar_red.sh utils/linux/convertir_video.sh utils/linux/enviar_video utils/linux/enviar_video.sh
 ```
 
 En otras distribuciones o arquitecturas, puedes usar `./utils/linux/enviar_video.sh` con los mismos argumentos y Python 3 instalado.
@@ -150,7 +184,7 @@ Los píxeles van de izquierda a derecha y de arriba abajo, con filas consecutiva
 | `Core/Src/media_player.c` y `Core/Src/media_player_net.c` | Reproducción, interfaz Ethernet y recepción TCP |
 | `Core/Inc/media_player*.h` | API del reproductor y parámetros del flujo |
 | `Drivers/`, `Middlewares/`, `FATFS/` y `USB_HOST/` | Controladores, bibliotecas e integración de STM32Cube |
-| `utils/` | Conversor, emisor, interfaz gráfica y lanzadores |
+| `utils/` | Conversor, emisor, configurador de red por USB y lanzadores |
 | `videos/` | Archivos convertidos localmente, ignorados por Git |
 
 El código original del proyecto se distribuye bajo la [licencia MIT](LICENSE). Las dependencias conservan los avisos de sus autores. Consulta [STM32 HAL](Drivers/STM32F7xx_HAL_Driver/LICENSE.txt), [CMSIS](Drivers/CMSIS/LICENSE.txt), [STM32F7 CMSIS Device](Drivers/CMSIS/Device/ST/STM32F7xx/LICENSE.txt), [LAN8742](Drivers/BSP/Components/lan8742/LICENSE.txt), [WM8994](Drivers/BSP/Components/wm8994/wm8994.c), [USB Host](Middlewares/ST/STM32_USB_Host_Library/LICENSE.txt), [LwIP](Middlewares/Third_Party/LwIP/COPYING), [FreeRTOS](Middlewares/Third_Party/FreeRTOS/Source/tasks.c) y [FatFs](Middlewares/Third_Party/FatFs/src/ff.c).

@@ -28,9 +28,43 @@ sudo apt install python3 python3-tk ffmpeg
 | PC | `192.168.4.10` | `255.255.255.0` (/24) |
 | STM32 | `192.168.4.20` | `255.255.255.0` (/24) |
 
-The board uses a static IP address with DHCP disabled and a gateway of `0.0.0.0`. To change the IPv4 address, edit `init_network()` in the player source, rebuild the firmware, and enter the new address in the sender. [media_player.c](Core/Src/media_player.c)
+The table lists the factory settings for a direct connection. The board starts with the static address `192.168.4.20` until you save a different configuration over USB.
 
 `stm32-lan-video-player.ioc` describes the initial board configuration. Build the sources included in the repository. If you regenerate the project with CubeMX, check that it retains the LwIP, SAI2, and DMA integration, the MPU configuration, the linker scripts, and the player calls.
+
+## Configure the IP address over USB
+
+1. Connect the board's **ST-LINK USB port** to the PC. The configuration tool uses its virtual serial port. [Official board manual](https://www.st.com/resource/en/user_manual/um1907-discovery-kit-for-stm32f7-series-with-stm32f746ng-mcu-stmicroelectronics.pdf)
+2. Open the configuration tool, select the serial port, and click **Consultar** (Read) to see the active mode and IP address.
+3. Choose **DHCP** or **IP fija** (Static IP). For a static address, enter the IPv4 address and subnet mask. Leave the gateway blank for a direct connection or enter your network's gateway.
+4. Stop any transfer and wait for playback to finish. Click **Guardar y aplicar** (Save and apply). The board saves the change to Flash and restarts. Click **Consultar** to find the IP address to use in the sender.
+
+In DHCP mode, connect the board to a network with a DHCP server. If the Ethernet link is up and the board receives no address within 10 seconds, it uses `192.168.4.20/24` until the cable is reconnected. If the tool displays **esperando una IP por DHCP** (Waiting for a DHCP address), check again after a few seconds. The settings survive power loss. A full Flash erase restores the factory settings.
+
+**Windows (PowerShell)**
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install pyserial
+.\utils\windows\configurar_red.bat
+```
+
+**Ubuntu**
+
+```sh
+sudo apt install python3-serial python3-tk
+./utils/linux/configurar_red.sh
+```
+
+The port typically appears as `COM` followed by a number on Windows or `/dev/ttyACM0` on Ubuntu. If Ubuntu denies access and the port belongs to the `dialout` group, add your user with `sudo usermod -aG dialout "$USER"` and sign in again.
+
+You can also use a serial terminal at **115200 baud, 8N1**, with flow control disabled. Send one command per line and wait for its reply before sending another.
+
+| Command | Action |
+| --- | --- |
+| `show` | Read the mode, link status, and active IP address |
+| `dhcp` | Save DHCP mode and restart the board |
+| `static 192.168.1.50 255.255.255.0 192.168.1.1` | Save the address, subnet mask, and optional gateway |
 
 ## Convert and send a video
 
@@ -55,7 +89,7 @@ To open the GUI, double-click `utils\windows\enviar_video.bat` or run it without
 `utils/linux/enviar_video` is the executable for Ubuntu 24.04 x86-64. Run it without arguments to open the GUI in a desktop session. If you downloaded the project as a ZIP and the files lost their execute permissions, restore them before running the examples.
 
 ```sh
-chmod +x utils/linux/convertir_video.sh utils/linux/enviar_video utils/linux/enviar_video.sh
+chmod +x utils/linux/configurar_red.sh utils/linux/convertir_video.sh utils/linux/enviar_video utils/linux/enviar_video.sh
 ```
 
 On other distributions or architectures, use `./utils/linux/enviar_video.sh` with the same arguments and Python 3 installed.
@@ -150,7 +184,7 @@ Pixels are ordered left to right and top to bottom in consecutive rows. Monochro
 | `Core/Src/media_player.c` and `Core/Src/media_player_net.c` | Playback, Ethernet interface, and TCP reception |
 | `Core/Inc/media_player*.h` | Player API and stream parameters |
 | `Drivers/`, `Middlewares/`, `FATFS/`, and `USB_HOST/` | STM32Cube drivers, libraries, and integration |
-| `utils/` | Converter, sender, GUI, and launchers |
+| `utils/` | Converter, sender, USB network configuration tool, and launchers |
 | `videos/` | Locally converted files ignored by Git |
 
 The project's original code is distributed under the [MIT license](LICENSE). Dependencies retain their authors' notices. [STM32 HAL](Drivers/STM32F7xx_HAL_Driver/LICENSE.txt), [CMSIS](Drivers/CMSIS/LICENSE.txt), [STM32F7 CMSIS Device](Drivers/CMSIS/Device/ST/STM32F7xx/LICENSE.txt), [LAN8742](Drivers/BSP/Components/lan8742/LICENSE.txt), [WM8994](Drivers/BSP/Components/wm8994/wm8994.c), [USB Host](Middlewares/ST/STM32_USB_Host_Library/LICENSE.txt), [LwIP](Middlewares/Third_Party/LwIP/COPYING), [FreeRTOS](Middlewares/Third_Party/FreeRTOS/Source/tasks.c), and [FatFs](Middlewares/Third_Party/FatFs/src/ff.c).
