@@ -1,38 +1,40 @@
-# Reproductor de audio y video por Ethernet para STM32
+# Ethernet audio and video player for STM32
 
-Envía video y audio desde Windows o Linux a una **STM32F746G-DISCO**. La placa muestra el video en su LCD de 480 × 272 y reproduce audio estéreo por el conector de auriculares. El equipo que envía convierte los archivos con FFmpeg y transmite por TCP. La placa recibe cuadros a 30 fps, en color RGB332 o en monocromo.
+[Español](README.es.md)
 
-## Requisitos
+Stream audio and video from Windows or Linux to an **STM32F746G-DISCO**. The board displays video on its 480 × 272 LCD and plays stereo audio through its headphone jack. The host converts media with FFmpeg and streams it over TCP. The board plays 30 frames per second in RGB332 color or monochrome.
 
-- **Placa** STM32F746G-DISCO, cable Ethernet y cable USB para el ST-LINK integrado. Usa el jack verde para los auriculares.
-- **Firmware** STM32CubeIDE con el compilador GNU para STM32.
-- **Equipo emisor** Python 3.8 o posterior para los scripts y Tkinter para abrir la interfaz gráfica desde el código fuente. FFmpeg y FFprobe se usan durante la conversión. El ejecutable de Ubuntu incluye Python y Tkinter.
-- **Red local** Conexión Ethernet directa o mediante un switch en la misma subred.
+## Requirements
 
-En Windows, instala Python 3 con Tcl/Tk y agrega `ffmpeg.exe` y `ffprobe.exe` al `PATH`, o coloca ambos en `utils/`. En Debian o Ubuntu, instala las dependencias con:
+- **Board** STM32F746G-DISCO, an Ethernet cable, and a USB cable for the built-in ST-LINK. Use the green jack for headphones.
+- **Firmware** STM32CubeIDE with the GNU toolchain for STM32.
+- **Host** Python 3.8 or later for the scripts and Tkinter to launch the GUI from source. Conversion uses FFmpeg and FFprobe. The Ubuntu executable includes Python and Tkinter.
+- **Local network** A direct Ethernet connection or a switch on the same subnet.
+
+On Windows, install Python 3 with Tcl/Tk and add `ffmpeg.exe` and `ffprobe.exe` to `PATH` or place both in `utils/`. On Debian or Ubuntu, install the dependencies with the following command.
 
 ```sh
 sudo apt install python3 python3-tk ffmpeg
 ```
 
-## Cargar el firmware y conectar la placa
+## Flash the firmware and connect the board
 
-1. Abre STM32CubeIDE e importa la raíz del repositorio mediante **File → Import → General → Existing Projects into Workspace**. Selecciona `stm32-lan-video-player`.
-2. Selecciona la configuración **Debug**, elige **Project → Clean**, compila y graba con **Run** o **Debug** mediante ST-LINK. El binario ELF queda en `Debug/stm32-lan-video-player.elf`. **Release** también usa el script de enlace de Flash. En Debug, reanuda la ejecución si el depurador se detiene en `main`.
-3. Conecta el RJ45 y configura el adaptador Ethernet del equipo emisor con los valores de la tabla. Deja vacíos los campos de puerta de enlace y DNS en esa interfaz.
+1. In STM32CubeIDE, use **File → Import → General → Existing Projects into Workspace** to import the repository root. Select `stm32-lan-video-player`.
+2. Select the **Debug** configuration, choose **Project → Clean**, build, and flash over ST-LINK using **Run** or **Debug**. The ELF file is `Debug/stm32-lan-video-player.elf`. The **Release** configuration also uses the Flash linker script. If the debugger stops at `main`, resume execution.
+3. Connect the RJ45 cable and configure the host's Ethernet adapter using the table below. Leave the gateway and DNS fields empty for that interface.
 
-| Equipo | IPv4 | Máscara |
+| Device | IPv4 | Subnet mask |
 | --- | --- | --- |
 | PC | `192.168.4.10` | `255.255.255.0` (/24) |
 | STM32 | `192.168.4.20` | `255.255.255.0` (/24) |
 
-La placa usa una IP fija, sin DHCP y con puerta de enlace `0.0.0.0`. Si necesitas cambiar su IPv4, edita `init_network()` en [media_player.c](Core/Src/media_player.c), recompila y usa la nueva IP en el emisor.
+The board uses a static IP address with DHCP disabled and a gateway of `0.0.0.0`. To change the IPv4 address, edit `init_network()` in the player source, rebuild the firmware, and enter the new address in the sender. [media_player.c](Core/Src/media_player.c)
 
-`stm32-lan-video-player.ioc` describe la configuración inicial de la placa. Compila las fuentes incluidas en el repositorio. Si regeneras con CubeMX, revisa y conserva la integración de LwIP, SAI2 y DMA, la configuración MPU, los scripts de enlace y las llamadas al reproductor.
+`stm32-lan-video-player.ioc` describes the initial board configuration. Build the sources included in the repository. If you regenerate the project with CubeMX, check that it retains the LwIP, SAI2, and DMA integration, the MPU configuration, the linker scripts, and the player calls.
 
-## Convertir un video y enviarlo
+## Convert and send a video
 
-Ejecuta estos comandos desde la raíz del proyecto. Reemplaza `entrada.mp4` por tu archivo. El convertidor conserva la relación de aspecto, centra la imagen sobre fondo negro y genera audio PCM estéreo de 16 bits a 44,1 kHz. Si falta la pista de audio, genera silencio. Guarda cada par de archivos en una carpeta con el nombre del video. Si ya existe esa carpeta, indica otra ubicación con `--salida`.
+Run these commands from the repository root. Replace `entrada.mp4` with your media file. The converter preserves the aspect ratio, centers the image on a black background, and produces 16-bit stereo PCM at 44.1 kHz. If the source has no audio track, it generates silence. Each output pair goes into a folder named after the video. If that folder already exists, set a different output location with `--salida`.
 
 ### Windows (PowerShell)
 
@@ -41,7 +43,7 @@ Ejecuta estos comandos desde la raíz del proyecto. Reemplaza `entrada.mp4` por 
 .\utils\windows\enviar_video.bat --video ".\videos\entrada\entrada.rgb8"
 ```
 
-Para abrir la interfaz gráfica, haz doble clic en `utils\windows\enviar_video.bat` o ejecuta el archivo sin argumentos.
+To open the GUI, double-click `utils\windows\enviar_video.bat` or run it without arguments.
 
 ### Ubuntu 24.04 LTS (x86-64)
 
@@ -50,32 +52,32 @@ Para abrir la interfaz gráfica, haz doble clic en `utils\windows\enviar_video.b
 ./utils/linux/enviar_video --video "./videos/entrada/entrada.rgb8"
 ```
 
-`utils/linux/enviar_video` es el ejecutable para Ubuntu 24.04 x86-64. Ábrelo sin argumentos para usar la interfaz gráfica en una sesión de escritorio. Si descargaste el proyecto como ZIP y los archivos perdieron sus permisos de ejecución, restáuralos antes de seguir los ejemplos:
+`utils/linux/enviar_video` is the executable for Ubuntu 24.04 x86-64. Run it without arguments to open the GUI in a desktop session. If you downloaded the project as a ZIP and the files lost their execute permissions, restore them before running the examples.
 
 ```sh
 chmod +x utils/linux/convertir_video.sh utils/linux/enviar_video utils/linux/enviar_video.sh
 ```
 
-En otras distribuciones o arquitecturas, puedes usar `./utils/linux/enviar_video.sh` con los mismos argumentos y Python 3 instalado.
+On other distributions or architectures, use `./utils/linux/enviar_video.sh` with the same arguments and Python 3 installed.
 
-### Opciones de conversión y envío
+### Conversion and sending options
 
-- Agrega `--modo mono` al comando de conversión para generar `entrada.bin`.
-- Si el WAV comparte nombre y directorio con el video, el emisor lo selecciona automáticamente. Usa `--wav RUTA` para elegir otro.
-- La extensión determina el puerto. Usa `--ip` si cambiaste la dirección de la placa. Si indicas un puerto con `--puerto`, usa el que el firmware haya configurado para el formato del video.
-- En la interfaz gráfica, selecciona el video, comprueba el WAV y pulsa **Iniciar envío**. **Detener envío** cierra la conexión. La placa puede seguir reproduciendo los bloques que ya recibió.
-- La barra de progreso cuenta los cuadros entregados al socket del emisor. Consulta `displayed_frames` en el depurador para comprobar cuántos mostró el STM32.
+- Add `--modo mono` to the conversion command to generate `entrada.bin`.
+- If the WAV shares the video's base name and directory, the sender selects it automatically. Use `--wav PATH` to select a different file.
+- The file extension determines the port. Use `--ip` if you changed the board's address. If you set `--puerto`, use the port assigned to the video format in the firmware.
+- In the GUI, select the video, check the WAV path, and click **Iniciar envío** (Start transfer). **Detener envío** (Stop transfer) closes the connection. The board may continue playing blocks it has already received.
+- The progress bar counts frames handed to the sender's socket. Check `displayed_frames` in the debugger to see how many frames the STM32 displayed.
 
-También puedes ejecutar los scripts Python directamente desde la raíz. Usa `python` en Windows o `python3` en Linux.
+You can also run the Python scripts directly from the repository root. Use `python` on Windows or `python3` on Linux.
 
 ```sh
 python3 utils/convertir_video.py --help
 python3 utils/enviar_video.py --help
 ```
 
-### Empaquetar el emisor como ejecutable
+### Package the sender as an executable
 
-Estos pasos son para reconstruir el emisor. Ejecútalos en el sistema operativo de destino con Tkinter instalado.
+Use these steps to rebuild the sender. Run them on the target operating system with Tkinter installed.
 
 **Windows (PowerShell)**
 
@@ -94,65 +96,65 @@ python3 -m venv .venv
 .venv/bin/python -m PyInstaller --onefile --name enviar_video utils/enviar_video.py
 ```
 
-En Windows se genera `dist/enviar_video.exe`. En Linux se genera `dist/enviar_video`. Para actualizar el binario incluido, compila en Ubuntu 24.04 x86-64 y copia el resultado a `utils/linux/enviar_video`. Ambos aceptan los mismos argumentos. Al abrirlos sin argumentos se inicia la interfaz gráfica. El convertidor sigue usando FFmpeg y FFprobe.
+The Windows build produces `dist/enviar_video.exe`. The Linux build produces `dist/enviar_video`. To update the bundled executable, build on Ubuntu 24.04 x86-64 and copy the result to `utils/linux/enviar_video`. Both executables accept the same arguments. Run either one without arguments to launch the GUI. The converter still uses FFmpeg and FFprobe.
 
-## Arquitectura
+## Architecture
 
 ```mermaid
 flowchart LR
-    SOURCE["Video de entrada"] --> FFMPEG["Convertidor FFmpeg"]
-    FFMPEG --> FILES[".rgb8 o .bin + .wav"]
-    FILES --> SEND["Emisor TCP · GUI o consola"]
-    SEND -->|"Ethernet · TCP 5000 o 5001"| TCP["STM32 · LAN8742 y LwIP"]
-    TCP --> RING["Anillo de 48 bloques en SDRAM"]
-    RING --> VIDEO["Framebuffer RGB565 · LTDC"]
-    RING --> AUDIO["PCM · DMA circular · SAI2"]
-    VIDEO --> LCD["LCD integrada"]
-    AUDIO --> CODEC["WM8994 · auriculares"]
+    SOURCE["Input video"] --> FFMPEG["FFmpeg converter"]
+    FFMPEG --> FILES[".rgb8 or .bin + .wav"]
+    FILES --> SEND["TCP sender · GUI or CLI"]
+    SEND -->|"Ethernet · TCP 5000 or 5001"| TCP["STM32 · LAN8742 and LwIP"]
+    TCP --> RING["48-block ring buffer in SDRAM"]
+    RING --> VIDEO["RGB565 framebuffer · LTDC"]
+    RING --> AUDIO["PCM · circular DMA · SAI2"]
+    VIDEO --> LCD["Built-in LCD"]
+    AUDIO --> CODEC["WM8994 · headphones"]
 ```
 
-LwIP procesa los datos en el bucle principal. Cuando el anillo se llena, TCP frena al emisor. La placa empieza después de acumular 12 bloques en monocromo o 36 en color. Si se cierra la conexión antes de alcanzar ese umbral, reproduce los bloques completos disponibles. En color, si el búfer se vacía con la conexión abierta, la placa mantiene la imagen y vuelve a acumular bloques antes de reanudar. Al cerrar el flujo, descarta una posible fracción final y acepta otra sesión después de reproducir el audio en cola.
+LwIP processes data in the main loop. TCP slows the sender when the ring buffer fills. Playback starts after the board buffers 12 blocks in monochrome or 36 blocks in color. If the connection closes before the threshold is reached, the board plays the complete blocks it has received. In color mode, if the buffer empties while the connection is open, the board holds the last image and refills the buffer before resuming. At the end of the stream, the receiver discards any partial final block and accepts a new session after it plays the queued audio.
 
-El DMA circular de SAI2 marca el avance con cada grupo de 1 470 muestras por canal. El reproductor convierte la imagen a RGB565 y LTDC la publica en el siguiente intervalo vertical. Los framebuffers residen en SDRAM cacheable y el firmware limpia la caché antes de entregarlos a LTDC. Los descriptores y búferes de Ethernet y audio usan la sección `.media_player_dma` en SRAM no cacheable.
+SAI2's circular DMA advances playback with each group of 1,470 samples per channel. The player converts the image to RGB565 and LTDC presents it during the next vertical blanking interval. The framebuffers live in cacheable SDRAM, and the firmware cleans the cache before LTDC reads them. The Ethernet descriptors and buffers and the PCM audio buffers use the `.media_player_dma` section in non-cacheable SRAM.
 
-## Protocolo TCP
+## TCP protocol
 
-| Modo | Archivo | Puerto | Video por cuadro | Audio por cuadro | Total por bloque | Caudal útil a 30 fps |
+| Mode | File | Port | Video per frame | Audio per frame | Total per block | Payload rate at 30 fps |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| Monocromo | `.bin` | 5000 | 16 320 bytes | 5 880 bytes | 22 200 bytes | 5,33 Mbit/s |
-| Color RGB332 | `.rgb8` | 5001 | 130 560 bytes | 5 880 bytes | 136 440 bytes | 32,75 Mbit/s |
+| Monochrome | `.bin` | 5000 | 16,320 bytes | 5,880 bytes | 22,200 bytes | 5.33 Mbit/s |
+| RGB332 color | `.rgb8` | 5001 | 130,560 bytes | 5,880 bytes | 136,440 bytes | 32.75 Mbit/s |
 
-Cada sesión TCP usa un modo fijo, determinado por el puerto. Cada bloque lleva una imagen de 480 × 272 y a continuación 1 470 pares de muestras estéreo PCM de 16 bits con el byte menos significativo primero. Dentro de cada par se envía primero el canal izquierdo. El emisor elimina la cabecera WAV y omite el audio que excede la duración del video. La longitud de cada bloque determina sus límites en el flujo TCP.
+Each TCP session uses a fixed mode determined by the port. A block contains one 480 × 272 frame followed by 1,470 pairs of little-endian 16-bit stereo PCM samples. The left channel comes first in each pair. The sender strips the WAV header and skips any audio beyond the video's duration. The fixed block size determines block boundaries in the TCP stream.
 
 ```mermaid
 flowchart LR
-    V0["Cuadro 0 · video raw"] --> A0["Cuadro 0 · PCM estéreo"]
-    A0 --> V1["Cuadro 1 · video raw"]
-    V1 --> A1["Cuadro 1 · PCM estéreo"]
-    A1 --> REST["Bloques siguientes"]
+    V0["Frame 0 · raw video"] --> A0["Frame 0 · stereo PCM"]
+    A0 --> V1["Frame 1 · raw video"]
+    V1 --> A1["Frame 1 · stereo PCM"]
+    A1 --> REST["Subsequent blocks"]
 ```
 
-Los píxeles van de izquierda a derecha y de arriba abajo, con filas consecutivas. Monocromo usa el bit más significativo primero, con `0` blanco y `1` negro (formato `monow` de FFmpeg). RGB332 usa un byte por píxel con tres bits de rojo, tres de verde y dos de azul, en ese orden desde el bit más significativo.
+Pixels are ordered left to right and top to bottom in consecutive rows. Monochrome stores the most significant bit first and uses `0` for white and `1` for black (FFmpeg's `monow` format). RGB332 stores one byte per pixel, with three red bits, three green bits, and two blue bits in that order from the most significant bit.
 
-## Verificar en la placa
+## Verify playback on the board
 
-1. Comprueba desde el PC que `ping 192.168.4.20` responde. En el depurador, `media_player_stats.link_up` debe valer `1` con el cable conectado.
-2. En Windows, comprueba el puerto con `Test-NetConnection 192.168.4.20 -Port 5001`. En Linux, usa `nc -vz 192.168.4.20 5001` si tienes Netcat. Usa el puerto 5000 para monocromo.
-3. Envía un clip corto. Comprueba que aumentan `received_blocks`, `played_blocks` y `displayed_frames`. Escucha ambos canales y comprueba la sincronía con la LCD.
-4. Si se producen cortes, observa `audio_underruns`, `audio_rebuffers`, `video_misses` y `audio_dma_errors`. Si el envío se interrumpe a mitad de un bloque, `dropped_partial_bytes` registra los bytes sobrantes descartados.
+1. From the PC, check that `ping 192.168.4.20` receives a reply. With the cable connected, `media_player_stats.link_up` should read `1` in the debugger.
+2. On Windows, check the port with `Test-NetConnection 192.168.4.20 -Port 5001`. On Linux, use `nc -vz 192.168.4.20 5001` if Netcat is installed. Use port 5000 for monochrome.
+3. Send a short clip. Check that `received_blocks`, `played_blocks`, and `displayed_frames` increase. Listen to both audio channels and check that the audio and LCD stay in sync.
+4. If playback breaks up, check `audio_underruns`, `audio_rebuffers`, `video_misses`, and `audio_dma_errors`. If a transfer stops partway through a block, `dropped_partial_bytes` records how many trailing bytes were discarded.
 
-## Estructura y licencias
+## Project layout and licenses
 
-| Ruta | Contenido |
+| Path | Contents |
 | --- | --- |
-| `Core/Src/media_player.c` y `Core/Src/media_player_net.c` | Reproducción, interfaz Ethernet y recepción TCP |
-| `Core/Inc/media_player*.h` | API del reproductor y parámetros del flujo |
-| `Drivers/`, `Middlewares/`, `FATFS/` y `USB_HOST/` | Controladores, bibliotecas e integración de STM32Cube |
-| `utils/` | Conversor, emisor, interfaz gráfica y lanzadores |
-| `videos/` | Archivos convertidos localmente, ignorados por Git |
+| `Core/Src/media_player.c` and `Core/Src/media_player_net.c` | Playback, Ethernet interface, and TCP reception |
+| `Core/Inc/media_player*.h` | Player API and stream parameters |
+| `Drivers/`, `Middlewares/`, `FATFS/`, and `USB_HOST/` | STM32Cube drivers, libraries, and integration |
+| `utils/` | Converter, sender, GUI, and launchers |
+| `videos/` | Locally converted files ignored by Git |
 
-El código original del proyecto se distribuye bajo la [licencia MIT](LICENSE). Las dependencias conservan los avisos de sus autores. Consulta [STM32 HAL](Drivers/STM32F7xx_HAL_Driver/LICENSE.txt), [CMSIS](Drivers/CMSIS/LICENSE.txt), [STM32F7 CMSIS Device](Drivers/CMSIS/Device/ST/STM32F7xx/LICENSE.txt), [LAN8742](Drivers/BSP/Components/lan8742/LICENSE.txt), [WM8994](Drivers/BSP/Components/wm8994/wm8994.c), [USB Host](Middlewares/ST/STM32_USB_Host_Library/LICENSE.txt), [LwIP](Middlewares/Third_Party/LwIP/COPYING), [FreeRTOS](Middlewares/Third_Party/FreeRTOS/Source/tasks.c) y [FatFs](Middlewares/Third_Party/FatFs/src/ff.c).
+The project's original code is distributed under the [MIT license](LICENSE). Dependencies retain their authors' notices. [STM32 HAL](Drivers/STM32F7xx_HAL_Driver/LICENSE.txt), [CMSIS](Drivers/CMSIS/LICENSE.txt), [STM32F7 CMSIS Device](Drivers/CMSIS/Device/ST/STM32F7xx/LICENSE.txt), [LAN8742](Drivers/BSP/Components/lan8742/LICENSE.txt), [WM8994](Drivers/BSP/Components/wm8994/wm8994.c), [USB Host](Middlewares/ST/STM32_USB_Host_Library/LICENSE.txt), [LwIP](Middlewares/Third_Party/LwIP/COPYING), [FreeRTOS](Middlewares/Third_Party/FreeRTOS/Source/tasks.c), and [FatFs](Middlewares/Third_Party/FatFs/src/ff.c).
 
-Los archivos multimedia locales quedan fuera del repositorio. Usa videos propios o autorizados para las demostraciones.
+Local media files stay out of the repository. Use media you own or have permission to use for demonstrations.
 
-El ejecutable de Ubuntu incluye componentes de terceros. Sus versiones y licencias figuran en [los avisos del ejecutable](utils/linux/AVISOS.txt).
+The Ubuntu executable bundles third-party components. The package notices list their versions and licenses. [Ubuntu executable notices](utils/linux/AVISOS.txt)
