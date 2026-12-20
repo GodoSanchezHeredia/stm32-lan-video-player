@@ -50,7 +50,11 @@ Para abrir la interfaz gráfica, haz doble clic en `utils\windows\enviar_video.b
 ./utils/linux/enviar_video --video "./videos/entrada/entrada.rgb8"
 ```
 
-`utils/linux/enviar_video` es el ejecutable para Ubuntu 24.04 x86-64. Ábrelo sin argumentos para usar la interfaz gráfica en una sesión de escritorio. Si extrajiste el proyecto de un ZIP y el archivo perdió el permiso de ejecución, ejecuta `chmod +x utils/linux/enviar_video`.
+`utils/linux/enviar_video` es el ejecutable para Ubuntu 24.04 x86-64. Ábrelo sin argumentos para usar la interfaz gráfica en una sesión de escritorio. Si descargaste el proyecto como ZIP y los archivos perdieron sus permisos de ejecución, restáuralos antes de seguir los ejemplos:
+
+```sh
+chmod +x utils/linux/convertir_video.sh utils/linux/enviar_video utils/linux/enviar_video.sh
+```
 
 En otras distribuciones o arquitecturas, puedes usar `./utils/linux/enviar_video.sh` con los mismos argumentos y Python 3 instalado.
 
@@ -58,7 +62,7 @@ En otras distribuciones o arquitecturas, puedes usar `./utils/linux/enviar_video
 
 - Agrega `--modo mono` al comando de conversión para generar `entrada.bin`.
 - Si el WAV comparte nombre y directorio con el video, el emisor lo selecciona automáticamente. Usa `--wav RUTA` para elegir otro.
-- La extensión determina el puerto. Puedes cambiar la dirección o el puerto con `--ip` y `--puerto`.
+- La extensión determina el puerto. Usa `--ip` si cambiaste la dirección de la placa. Si indicas un puerto con `--puerto`, usa el que el firmware haya configurado para el formato del video.
 - En la interfaz gráfica, selecciona el video, comprueba el WAV y pulsa **Iniciar envío**. **Detener envío** cierra la conexión. La placa puede seguir reproduciendo los bloques que ya recibió.
 - La barra de progreso cuenta los cuadros entregados al socket del emisor. Consulta `displayed_frames` en el depurador para comprobar cuántos mostró el STM32.
 
@@ -71,11 +75,23 @@ python3 utils/enviar_video.py --help
 
 ### Empaquetar el emisor como ejecutable
 
-Para generar un ejecutable que incluya Python y Tkinter, ejecuta estos comandos en el sistema operativo de destino y en un entorno con Tkinter disponible. En Linux usa `python3` si tu instalación no ofrece el comando `python`.
+Estos pasos son para reconstruir el emisor. Ejecútalos en el sistema operativo de destino con Tkinter instalado.
+
+**Windows (PowerShell)**
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install PyInstaller==6.22.3
+.\.venv\Scripts\python.exe -m PyInstaller --onefile --name enviar_video utils/enviar_video.py
+```
+
+**Ubuntu**
 
 ```sh
-python -m pip install PyInstaller==6.22.3
-python -m PyInstaller --onefile --name enviar_video utils/enviar_video.py
+sudo apt install python3-venv
+python3 -m venv .venv
+.venv/bin/python -m pip install PyInstaller==6.22.3
+.venv/bin/python -m PyInstaller --onefile --name enviar_video utils/enviar_video.py
 ```
 
 En Windows se genera `dist/enviar_video.exe`. En Linux se genera `dist/enviar_video`. Para actualizar el binario incluido, compila en Ubuntu 24.04 x86-64 y copia el resultado a `utils/linux/enviar_video`. Ambos aceptan los mismos argumentos. Al abrirlos sin argumentos se inicia la interfaz gráfica. El convertidor sigue usando FFmpeg y FFprobe.
