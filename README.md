@@ -1,52 +1,142 @@
-# Bad Apple!! en STM32F746G-DISCO
+# Reproductor de audio y video por Ethernet para STM32
 
-El proyecto de STM32CubeIDE escucha en **192.168.4.20**, con TCP **5000 para monocromo** y **5001 para color**. Conecta el RJ45 directamente a la laptop, configura su adaptador Ethernet en **192.168.4.10/24** sin puerta de enlace y usa el ST-LINK por USB para programar y depurar. La placa usa IP fija, máscara 255.255.255.0 y puerta de enlace 0.0.0.0, con DHCP desactivado.
+Envía video y audio desde Windows o Linux a una **STM32F746G-DISCO**. La placa muestra el video en su LCD de 480 × 272 y reproduce audio estéreo por el conector de auriculares. El equipo que envía convierte los archivos con FFmpeg y transmite por TCP. La placa recibe cuadros a 30 fps, en color RGB332 o en monocromo.
 
-LwIP, LAN8742 y WM8994 están incluidos en el proyecto. Importa la carpeta como proyecto existente de STM32CubeIDE y usa la configuración Flash de Debug o Release. La aplicación usa los pines y los controladores HAL del proyecto base. La integración de LwIP y los cambios a SAI2, MPU y linker se hicieron en el proyecto de CubeIDE y sus fuentes. Una regeneración desde el archivo .ioc requiere conservar esos cambios.
+## Requisitos
 
-## Enviar desde Windows
+- **Placa** STM32F746G-DISCO, cable Ethernet y cable USB para el ST-LINK integrado. Usa el jack verde para los auriculares.
+- **Firmware** STM32CubeIDE con el compilador GNU para STM32.
+- **Equipo emisor** Python 3.8 o posterior para los scripts y Tkinter para abrir la interfaz gráfica desde el código fuente. FFmpeg y FFprobe se usan durante la conversión. El ejecutable de Ubuntu incluye Python y Tkinter.
+- **Red local** Conexión Ethernet directa o mediante un switch en la misma subred.
 
-Abre **abrir_badapple.bat** con doble clic. La GUI busca primero los archivos junto a los scripts y luego en la subcarpeta badapple. Permite seleccionar otras rutas y cambiar la IP o el puerto. La barra cuenta los cuadros entregados al socket de la laptop. Al detener el envío o cerrar la ventana, se cierra el socket.
+En Windows, instala Python 3 con Tcl/Tk y agrega `ffmpeg.exe` y `ffprobe.exe` al `PATH`, o coloca ambos en `utils/`. En Debian o Ubuntu, instala las dependencias con:
 
-Desde PowerShell, en la carpeta del proyecto, para los archivos que ya están en la subcarpeta badapple:
-
-```powershell
-py -3 .\enviar_badapple.py --bin ".\badapple\badapple.bin" --wav ".\badapple\badapple.wav" --ip 192.168.4.20 --puerto 5000
+```sh
+sudo apt install python3 python3-tk ffmpeg
 ```
 
-Si usas Python 3 mediante python.exe, cambia py -3 por python. Las rutas relativas de los argumentos se resuelven desde la carpeta del script.
+## Cargar el firmware y conectar la placa
 
-En modo monocromo, cada bloque TCP contiene 16 320 bytes de video monob y 5 880 bytes de PCM estéreo de 16 bits little-endian, sin cabeceras. El BIN debe contener cuadros completos de 480 × 272. El formato raw solo permite comprobar el tamaño. El WAV debe contener al menos 1 470 muestras por canal por cuadro. Si sobra audio, se omite la cola. Los archivos suministrados producen 6 572 bloques y dejan 3 672 muestras por canal fuera del envío.
+1. Abre STM32CubeIDE e importa la raíz del repositorio mediante **File → Import → General → Existing Projects into Workspace**. Selecciona `pruebavideoaudio`.
+2. Selecciona la configuración **Debug**, elige **Project → Clean**, compila y graba con **Run** o **Debug** mediante ST-LINK. El binario ELF queda en `Debug/pruebavideoaudio.elf`. **Release** también usa el script de enlace de Flash. En Debug, reanuda la ejecución si el depurador se detiene en `main`.
+3. Conecta el RJ45 y configura el adaptador Ethernet del equipo emisor con los valores de la tabla. Deja vacíos los campos de puerta de enlace y DNS en esa interfaz.
 
-## En la placa
+| Equipo | IPv4 | Máscara |
+| --- | --- | --- |
+| PC | `192.168.4.10` | `255.255.255.0` (/24) |
+| STM32 | `192.168.4.20` | `255.255.255.0` (/24) |
 
-LwIP usa su API raw en el bucle principal y aplica contrapresión TCP cuando el anillo de SDRAM de 48 bloques se llena. El reproductor espera 12 bloques en monocromo o 36 en color antes de empezar. Si la conexión termina antes, reproduce los bloques disponibles. Si el búfer de color se vacía durante la reproducción, la imagen se mantiene y el audio se reanuda después de otra precarga. El contador audio_rebuffers registra esas pausas. Reproduce los bloques completos pendientes tras el FIN o un corte, descarta la fracción final y abre la siguiente sesión cuando termina de consumir el audio pendiente.
+La placa usa una IP fija, sin DHCP y con puerta de enlace `0.0.0.0`. Si necesitas cambiar su IPv4, edita `init_network()` en [media_player.c](Core/Src/media_player.c), recompila y usa la nueva IP en el emisor.
 
-SAI2 transmite al WM8994 por DMA circular. Cada media transferencia equivale a 1 470 muestras estéreo y marca el comienzo del siguiente cuadro. LTDC publica el RGB565 preparado en el siguiente intervalo vertical. Los descriptores y búferes Ethernet y PCM están en SRAM no cacheable. Los framebuffers están en SDRAM cacheable y se limpian sus líneas de caché antes de entregarlos a LTDC.
+`pruebavideoaudio.ioc` describe la configuración inicial de la placa. Compila las fuentes incluidas en el repositorio. Si regeneras con CubeMX, revisa y conserva la integración de LwIP, SAI2 y DMA, la configuración MPU, los scripts de enlace y las llamadas al reproductor.
 
-Para verificar el hardware por etapas, observa badapple_stats en el depurador de CubeIDE:
+## Convertir un video y enviarlo
 
-1. **Enlace.** Comprueba que link_up pasa a 1 con el RJ45 conectado. Desde PowerShell, ejecuta `ping 192.168.4.20`.
-2. **TCP.** Ejecuta `Test-NetConnection 192.168.4.20 -Port 5000`. Después, inicia el envío y comprueba que suben sessions y received_blocks. Una transferencia completa debe sumar 6 572 bloques recibidos.
-3. **Audio.** Conecta auriculares al jack verde. Escucha ambos canales y comprueba que played_blocks aumenta y que audio_dma_errors y audio_underruns permanecen en cero en un enlace estable.
-4. **Video y final.** Comprueba la polaridad y la sincronía con el audio, que displayed_frames sigue a played_blocks y que video_misses permanece en cero. Detén un envío en curso, deja drenar el búfer y vuelve a iniciar. dropped_partial_bytes cuenta los bytes descartados de bloques incompletos.
+Ejecuta estos comandos desde la raíz del proyecto. Reemplaza `entrada.mp4` por tu archivo. El convertidor conserva la relación de aspecto, centra la imagen sobre fondo negro y genera audio PCM estéreo de 16 bits a 44,1 kHz. Si falta la pista de audio, genera silencio. Guarda cada par de archivos en una carpeta con el nombre del video. Si ya existe esa carpeta, indica otra ubicación con `--salida`.
 
-El firmware toma como referencia el ejemplo LwIP de la STM32746G-Discovery y el ejemplo de reproducción de audio de STM32CubeF7. [Ejemplo LwIP de la placa](https://github.com/STMicroelectronics/STM32CubeF7/tree/master/Projects/STM32746G-Discovery/Applications/LwIP/LwIP_HTTP_Server_Netconn_RTOS) · [Ejemplo de audio](https://github.com/STMicroelectronics/STM32CubeF7/tree/master/Projects/STM32746G-Discovery/Applications/Audio/Audio_playback_and_record)
-
-## Otros videos a color
-
-Desde la carpeta del proyecto, convierte cualquier archivo de video compatible con FFmpeg:
+### Windows (PowerShell)
 
 ```powershell
-py -3 .\convertir_video.py "C:\Users\USER\Downloads\bas\irsout.mp4"
+.\utils\windows\convertir_video.bat ".\entrada.mp4"
+.\utils\windows\enviar_video.bat --video ".\videos\entrada\entrada.rgb8"
 ```
 
-Se necesitan ffmpeg y ffprobe en el PATH o sus ejecutables junto al script. El convertidor mantiene la relación de aspecto, completa los bordes en negro y ajusta el audio a la duración del video. Si el archivo no trae audio, genera silencio. Los archivos quedan en `videos\irsout\irsout.rgb8` y `videos\irsout\irsout.wav`. Puedes cambiar la carpeta base con `--salida`.
+Para abrir la interfaz gráfica, haz doble clic en `utils\windows\enviar_video.bat` o ejecuta el archivo sin argumentos.
 
-Abre la GUI y elige el archivo RGB8. Si el WAV está junto a él y tiene el mismo nombre, la GUI lo selecciona y usa el puerto 5001. Por consola:
+### Ubuntu 24.04 LTS (x86-64)
 
-```powershell
-py -3 .\enviar_badapple.py --video ".\videos\irsout\irsout.rgb8" --wav ".\videos\irsout\irsout.wav"
+```sh
+./utils/linux/convertir_video.sh "./entrada.mp4"
+./utils/linux/enviar_video --video "./videos/entrada/entrada.rgb8"
 ```
 
-Para reproducir RGB8 en la placa se requiere grabar el firmware actualizado. El puerto 5001 recibe bloques de 136 440 bytes, con 130 560 bytes de RGB332 y 5 880 bytes de PCM. Son 256 colores a 480 × 272 y 30 fps, con un caudal de datos de aproximadamente 32,75 Mbit/s. El STM32 convierte RGB332 a RGB565 para la LCD. Los archivos monob siguen usando el puerto 5000 y el mismo formato de siempre.
+`utils/linux/enviar_video` es el ejecutable para Ubuntu 24.04 x86-64. Ábrelo sin argumentos para usar la interfaz gráfica en una sesión de escritorio. Si extrajiste el proyecto de un ZIP y el archivo perdió el permiso de ejecución, ejecuta `chmod +x utils/linux/enviar_video`.
+
+En otras distribuciones o arquitecturas, puedes usar `./utils/linux/enviar_video.sh` con los mismos argumentos y Python 3 instalado.
+
+### Opciones de conversión y envío
+
+- Agrega `--modo mono` al comando de conversión para generar `entrada.bin`.
+- Si el WAV comparte nombre y directorio con el video, el emisor lo selecciona automáticamente. Usa `--wav RUTA` para elegir otro.
+- La extensión determina el puerto. Puedes cambiar la dirección o el puerto con `--ip` y `--puerto`.
+- En la interfaz gráfica, selecciona el video, comprueba el WAV y pulsa **Iniciar envío**. **Detener envío** cierra la conexión. La placa puede seguir reproduciendo los bloques que ya recibió.
+- La barra de progreso cuenta los cuadros entregados al socket del emisor. Consulta `displayed_frames` en el depurador para comprobar cuántos mostró el STM32.
+
+También puedes ejecutar los scripts Python directamente desde la raíz. Usa `python` en Windows o `python3` en Linux.
+
+```sh
+python3 utils/convertir_video.py --help
+python3 utils/enviar_video.py --help
+```
+
+### Empaquetar el emisor como ejecutable
+
+Para generar un ejecutable que incluya Python y Tkinter, ejecuta estos comandos en el sistema operativo de destino y en un entorno con Tkinter disponible. En Linux usa `python3` si tu instalación no ofrece el comando `python`.
+
+```sh
+python -m pip install PyInstaller==6.22.3
+python -m PyInstaller --onefile --name enviar_video utils/enviar_video.py
+```
+
+En Windows se genera `dist/enviar_video.exe`. En Linux se genera `dist/enviar_video`. Para actualizar el binario incluido, compila en Ubuntu 24.04 x86-64 y copia el resultado a `utils/linux/enviar_video`. Ambos aceptan los mismos argumentos. Al abrirlos sin argumentos se inicia la interfaz gráfica. El convertidor sigue usando FFmpeg y FFprobe.
+
+## Arquitectura
+
+```mermaid
+flowchart LR
+    SOURCE["Video de entrada"] --> FFMPEG["Convertidor FFmpeg"]
+    FFMPEG --> FILES[".rgb8 o .bin + .wav"]
+    FILES --> SEND["Emisor TCP · GUI o consola"]
+    SEND -->|"Ethernet · TCP 5000 o 5001"| TCP["STM32 · LAN8742 y LwIP"]
+    TCP --> RING["Anillo de 48 bloques en SDRAM"]
+    RING --> VIDEO["Framebuffer RGB565 · LTDC"]
+    RING --> AUDIO["PCM · DMA circular · SAI2"]
+    VIDEO --> LCD["LCD integrada"]
+    AUDIO --> CODEC["WM8994 · auriculares"]
+```
+
+LwIP procesa los datos en el bucle principal. Cuando el anillo se llena, TCP frena al emisor. La placa empieza después de acumular 12 bloques en monocromo o 36 en color. Si se cierra la conexión antes de alcanzar ese umbral, reproduce los bloques completos disponibles. En color, si el búfer se vacía con la conexión abierta, la placa mantiene la imagen y vuelve a acumular bloques antes de reanudar. Al cerrar el flujo, descarta una posible fracción final y acepta otra sesión después de reproducir el audio en cola.
+
+El DMA circular de SAI2 marca el avance con cada grupo de 1 470 muestras por canal. El reproductor convierte la imagen a RGB565 y LTDC la publica en el siguiente intervalo vertical. Los framebuffers residen en SDRAM cacheable y el firmware limpia la caché antes de entregarlos a LTDC. Los descriptores y búferes de Ethernet y audio usan la sección `.media_player_dma` en SRAM no cacheable.
+
+## Protocolo TCP
+
+| Modo | Archivo | Puerto | Video por cuadro | Audio por cuadro | Total por bloque | Caudal útil a 30 fps |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Monocromo | `.bin` | 5000 | 16 320 bytes | 5 880 bytes | 22 200 bytes | 5,33 Mbit/s |
+| Color RGB332 | `.rgb8` | 5001 | 130 560 bytes | 5 880 bytes | 136 440 bytes | 32,75 Mbit/s |
+
+Cada sesión TCP usa un modo fijo, determinado por el puerto. Cada bloque lleva una imagen de 480 × 272 y a continuación 1 470 pares de muestras estéreo PCM de 16 bits con el byte menos significativo primero. Dentro de cada par se envía primero el canal izquierdo. El emisor elimina la cabecera WAV y omite el audio que excede la duración del video. La longitud de cada bloque determina sus límites en el flujo TCP.
+
+```mermaid
+flowchart LR
+    V0["Cuadro 0 · video raw"] --> A0["Cuadro 0 · PCM estéreo"]
+    A0 --> V1["Cuadro 1 · video raw"]
+    V1 --> A1["Cuadro 1 · PCM estéreo"]
+    A1 --> REST["Bloques siguientes"]
+```
+
+Los píxeles van de izquierda a derecha y de arriba abajo, con filas consecutivas. Monocromo usa el bit más significativo primero, con `0` blanco y `1` negro (formato `monow` de FFmpeg). RGB332 usa un byte por píxel con tres bits de rojo, tres de verde y dos de azul, en ese orden desde el bit más significativo.
+
+## Verificar en la placa
+
+1. Comprueba desde el PC que `ping 192.168.4.20` responde. En el depurador, `media_player_stats.link_up` debe valer `1` con el cable conectado.
+2. En Windows, comprueba el puerto con `Test-NetConnection 192.168.4.20 -Port 5001`. En Linux, usa `nc -vz 192.168.4.20 5001` si tienes Netcat. Usa el puerto 5000 para monocromo.
+3. Envía un clip corto. Comprueba que aumentan `received_blocks`, `played_blocks` y `displayed_frames`. Escucha ambos canales y comprueba la sincronía con la LCD.
+4. Si se producen cortes, observa `audio_underruns`, `audio_rebuffers`, `video_misses` y `audio_dma_errors`. Si el envío se interrumpe a mitad de un bloque, `dropped_partial_bytes` registra los bytes sobrantes descartados.
+
+## Estructura y licencias
+
+| Ruta | Contenido |
+| --- | --- |
+| `Core/Src/media_player.c` y `Core/Src/media_player_net.c` | Reproducción, interfaz Ethernet y recepción TCP |
+| `Core/Inc/media_player*.h` | API del reproductor y parámetros del flujo |
+| `Drivers/`, `Middlewares/`, `FATFS/` y `USB_HOST/` | Controladores, bibliotecas e integración de STM32Cube |
+| `utils/` | Conversor, emisor, interfaz gráfica y lanzadores |
+| `videos/` | Archivos convertidos localmente, ignorados por Git |
+
+El código original del proyecto se distribuye bajo la [licencia MIT](LICENSE). Las dependencias conservan los avisos de sus autores. Consulta [STM32 HAL](Drivers/STM32F7xx_HAL_Driver/LICENSE.txt), [CMSIS](Drivers/CMSIS/LICENSE.txt), [STM32F7 CMSIS Device](Drivers/CMSIS/Device/ST/STM32F7xx/LICENSE.txt), [LAN8742](Drivers/BSP/Components/lan8742/LICENSE.txt), [WM8994](Drivers/BSP/Components/wm8994/wm8994.c), [USB Host](Middlewares/ST/STM32_USB_Host_Library/LICENSE.txt), [LwIP](Middlewares/Third_Party/LwIP/COPYING), [FreeRTOS](Middlewares/Third_Party/FreeRTOS/Source/tasks.c) y [FatFs](Middlewares/Third_Party/FatFs/src/ff.c).
+
+Los archivos multimedia locales quedan fuera del repositorio. Usa videos propios o autorizados para las demostraciones.
+
+El ejecutable de Ubuntu incluye componentes de terceros. Sus versiones y licencias figuran en [los avisos del ejecutable](utils/linux/AVISOS.txt).
