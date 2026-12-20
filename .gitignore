@@ -4,14 +4,32 @@
 /.metadata/
 *.launch.local
 /.settings/language.settings.xml
+/.settings/stm32cubeide.project.prefs
+*.elf
+*.hex
+*.map
+*.list
+*.o
+*.d
+*.su
+*.cyclo
 
 # Multimedia local
 /badapple/
 /videos/
+*.bin
+*.rgb8
+*.wav
+*.mp4
+*.mkv
+*.mov
+*.avi
+*.webm
 
 # Python y empaquetado
 __pycache__/
 *.py[cod]
+/.pytest_cache/
 /.venv/
 /build/
 /dist/
