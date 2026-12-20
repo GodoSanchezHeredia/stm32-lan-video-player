@@ -44,13 +44,21 @@ _Min_Stack_Size = 0x400; /* required amount of stack */
 /* Memories definition */
 MEMORY
 {
-  RAM    (xrw)    : ORIGIN = 0x20000000,   LENGTH = 320K
+  RAM    (xrw)    : ORIGIN = 0x20000000,   LENGTH = 256K
+  DMA_RAM (rw)     : ORIGIN = 0x20040000,   LENGTH = 64K
   FLASH    (rx)    : ORIGIN = 0x8000000,   LENGTH = 1024K
 }
 
 /* Sections */
 SECTIONS
 {
+
+  .badapple_dma (NOLOAD) :
+  {
+    . = ALIGN(32);
+    *(.badapple_dma)
+    . = ALIGN(32);
+  } >DMA_RAM
 
   /* The startup code into "FLASH" Rom type memory */
   .isr_vector :
