@@ -1,4 +1,4 @@
-"""Convierte un video a un par RGB332 + WAV para el reproductor STM32."""
+"""Convierte un video a RGB332 o monocromo con WAV para el reproductor STM32."""
 import argparse
 from pathlib import Path
 import re
@@ -6,22 +6,27 @@ import shutil
 import subprocess
 from tempfile import TemporaryDirectory
 
-from enviar_badapple import (
-    COLOR_BYTES, COLOR_SUFFIX, FPS, HEIGHT, SAMPLES_PER_FRAME, SCRIPT_DIR, WIDTH, open_media,
+from media import (
+    COLOR_BYTES, COLOR_SUFFIX, FPS, HEIGHT, MONO_SUFFIX, SAMPLE_RATE,
+    SAMPLES_PER_FRAME, VIDEO_BYTES, WIDTH, SendError, open_media,
 )
 
-SAMPLE_RATE = 44100
+TOOLS_DIR = Path(__file__).resolve().parent
+VIDEO_FORMATS = {
+    "color": (COLOR_SUFFIX, COLOR_BYTES, "rgb8"),
+    "mono": (MONO_SUFFIX, VIDEO_BYTES, "monow"),
+}
 
 
 def ffmpeg_tool(name):
-    local = SCRIPT_DIR / f"{name}.exe"
-    if local.is_file():
-        return str(local)
+    for filename in (f"{name}.exe", name):
+        local = TOOLS_DIR / filename
+        if local.is_file():
+            return str(local)
     executable = shutil.which(name)
     if not executable:
         raise OSError(f"No se encontró {name}. Instala FFmpeg y agrega su carpeta bin al PATH.")
     return executable
-
 
 
 def convert_audio(ffmpeg, audio_input, wav, frames, has_audio):
@@ -55,7 +60,8 @@ def convert_audio(ffmpeg, audio_input, wav, frames, has_audio):
         "-ar", str(SAMPLE_RATE), "-ac", "2", "-c:a", "pcm_s16le", str(wav),
     ], check=True)
 
-def convert(source, output_root):
+def convert(source, output_root, mode):
+    suffix, frame_bytes, pixel_format = VIDEO_FORMATS[mode]
     source = source.resolve(strict=True)
     if not source.is_file():
         raise OSError(f"Selecciona un archivo de video: {source}")
@@ -75,21 +81,21 @@ def convert(source, output_root):
     with TemporaryDirectory(prefix=".stm32-", dir=output_root) as temporary:
         staging = Path(temporary) / source.stem
         staging.mkdir()
-        video = staging / (source.stem + COLOR_SUFFIX)
+        video = staging / (source.stem + suffix)
         wav = staging / (source.stem + ".wav")
 
         fit = (f"scale='max(2,min({WIDTH},trunc({HEIGHT}*dar/2)*2))':"
                f"'max(2,min({HEIGHT},trunc({WIDTH}/dar/2)*2))'")
         pad = f"pad={WIDTH}:{HEIGHT}:(ow-iw)/2:(oh-ih)/2:black"
-        video_filter = f"fps={FPS}:start_time=0,{fit},{pad},setsar=1,format=rgb8"
+        video_filter = f"fps={FPS}:start_time=0,{fit},{pad},setsar=1,format={pixel_format}"
         subprocess.run([
             *ffmpeg, *source_input, "-map", "0:V:0", "-an", "-vf", video_filter,
             "-c:v", "rawvideo", "-threads:v", "1", "-f", "rawvideo", str(video),
         ], check=True)
 
-        frames, remainder = divmod(video.stat().st_size, COLOR_BYTES)
+        frames, remainder = divmod(video.stat().st_size, frame_bytes)
         if not frames or remainder:
-            raise OSError("FFmpeg no produjo cuadros RGB332 completos.")
+            raise OSError("FFmpeg no produjo cuadros completos.")
 
         if audio_stream:
             audio_input = source_input
@@ -108,14 +114,16 @@ def convert(source, output_root):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("video", type=Path, help="archivo de entrada, por ejemplo MP4, MKV o MOV")
-    parser.add_argument("--salida", type=Path, default=SCRIPT_DIR / "videos",
+    parser.add_argument("--modo", choices=VIDEO_FORMATS, default="color",
+                        help="color RGB332 (por omisión) o mono de 1 bit por píxel")
+    parser.add_argument("--salida", type=Path, default=TOOLS_DIR.parent / "videos",
                         help="carpeta donde se crea una subcarpeta con el nombre del video")
     options = parser.parse_args()
     try:
-        destination, frames = convert(options.video, options.salida)
-    except (OSError, subprocess.CalledProcessError) as exc:
+        destination, frames = convert(options.video, options.salida, options.modo)
+    except (OSError, SendError, subprocess.CalledProcessError) as exc:
         parser.exit(1, f"No se pudo convertir el video: {exc}\n")
-    print(f"{frames:,} cuadros RGB332 con audio PCM en {destination}")
+    print(f"{frames:,} cuadros en modo {options.modo} con audio PCM en {destination}")
 
 
 if __name__ == "__main__":

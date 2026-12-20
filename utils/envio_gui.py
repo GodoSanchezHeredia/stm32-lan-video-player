@@ -1,4 +1,4 @@
-"""Interfaz Windows para enviar video por Ethernet al STM32."""
+"""Interfaz gráfica para enviar video por Ethernet al STM32."""
 from pathlib import Path
 from queue import Empty, SimpleQueue
 import threading
@@ -6,12 +6,13 @@ import time
 import tkinter as tk
 from tkinter import filedialog, ttk
 
-from enviar_badapple import (
-    DEFAULT_IP, DEFAULT_PORT, SendCancelled, SendError, Transfer, default_media, send_media, video_port,
-)
+from envio import DEFAULT_IP, SendCancelled, Transfer, send_media
+from media import DEFAULT_PORT, SendError, video_port
+
+MEDIA_DIR = Path(__file__).resolve().parent.parent / "videos"
 
 
-class BadAppleWindow:
+class SenderWindow:
     def __init__(self, root):
         self.root = root
         self.transfer = None
@@ -28,8 +29,8 @@ class BadAppleWindow:
 
         self.ip = tk.StringVar(value=DEFAULT_IP)
         self.port = tk.StringVar(value=str(DEFAULT_PORT))
-        self.video = tk.StringVar(value=str(default_media("badapple.bin")))
-        self.audio = tk.StringVar(value=str(default_media("badapple.wav")))
+        self.video = tk.StringVar()
+        self.audio = tk.StringVar()
         self.suggested_port = str(DEFAULT_PORT)
         self.video.trace_add("write", self.update_port)
         self.status = tk.StringVar(value="Listo para conectar.")
@@ -73,17 +74,16 @@ class BadAppleWindow:
             row=row, column=1, sticky="ew", padx=8, pady=4)
 
         def choose():
+            initial_dir = Path(value.get()).expanduser().parent if value.get() else MEDIA_DIR
             filename = filedialog.askopenfilename(
                 parent=self.root, title=f"Seleccionar {label}",
-                initialdir=Path(value.get()).parent,
+                initialdir=initial_dir if initial_dir.is_dir() else Path.cwd(),
                 filetypes=[(label, extension), ("Todos los archivos", "*.*")],
             )
             if filename:
                 value.set(filename)
                 if value is self.video:
-                    wav = Path(filename).with_suffix(".wav")
-                    if wav.is_file():
-                        self.audio.set(str(wav))
+                    self.audio.set(str(Path(filename).with_suffix(".wav")))
 
         ttk.Button(parent, text="Examinar…", command=choose).grid(row=row, column=2)
 
@@ -150,7 +150,10 @@ class BadAppleWindow:
         self.root.destroy()
 
 
-if __name__ == "__main__":
-    root = tk.Tk()
-    app = BadAppleWindow(root)
+def main():
+    try:
+        root = tk.Tk()
+    except tk.TclError as exc:
+        raise SystemExit(f"No se pudo abrir la interfaz gráfica: {exc}") from exc
+    SenderWindow(root)
     root.mainloop()
