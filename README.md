@@ -17,8 +17,8 @@ sudo apt install python3 python3-tk ffmpeg
 
 ## Cargar el firmware y conectar la placa
 
-1. Abre STM32CubeIDE e importa la raíz del repositorio mediante **File → Import → General → Existing Projects into Workspace**. Selecciona `pruebavideoaudio`.
-2. Selecciona la configuración **Debug**, elige **Project → Clean**, compila y graba con **Run** o **Debug** mediante ST-LINK. El binario ELF queda en `Debug/pruebavideoaudio.elf`. **Release** también usa el script de enlace de Flash. En Debug, reanuda la ejecución si el depurador se detiene en `main`.
+1. Abre STM32CubeIDE e importa la raíz del repositorio mediante **File → Import → General → Existing Projects into Workspace**. Selecciona `stm32-lan-video-player`.
+2. Selecciona la configuración **Debug**, elige **Project → Clean**, compila y graba con **Run** o **Debug** mediante ST-LINK. El binario ELF queda en `Debug/stm32-lan-video-player.elf`. **Release** también usa el script de enlace de Flash. En Debug, reanuda la ejecución si el depurador se detiene en `main`.
 3. Conecta el RJ45 y configura el adaptador Ethernet del equipo emisor con los valores de la tabla. Deja vacíos los campos de puerta de enlace y DNS en esa interfaz.
 
 | Equipo | IPv4 | Máscara |
@@ -28,7 +28,7 @@ sudo apt install python3 python3-tk ffmpeg
 
 La placa usa una IP fija, sin DHCP y con puerta de enlace `0.0.0.0`. Si necesitas cambiar su IPv4, edita `init_network()` en [media_player.c](Core/Src/media_player.c), recompila y usa la nueva IP en el emisor.
 
-`pruebavideoaudio.ioc` describe la configuración inicial de la placa. Compila las fuentes incluidas en el repositorio. Si regeneras con CubeMX, revisa y conserva la integración de LwIP, SAI2 y DMA, la configuración MPU, los scripts de enlace y las llamadas al reproductor.
+`stm32-lan-video-player.ioc` describe la configuración inicial de la placa. Compila las fuentes incluidas en el repositorio. Si regeneras con CubeMX, revisa y conserva la integración de LwIP, SAI2 y DMA, la configuración MPU, los scripts de enlace y las llamadas al reproductor.
 
 ## Convertir un video y enviarlo
 
