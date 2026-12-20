@@ -1,5 +1,5 @@
-#include "badapple.h"
-#include "badapple_net.h"
+#include "media_player.h"
+#include "media_player_net.h"
 #include "eth.h"
 #include "lan8742.h"
 #include "lwip/etharp.h"
@@ -18,8 +18,8 @@ struct RxBuffer {
     uint8_t busy;
 };
 
-static RxBuffer rx_buffers[ETH_RX_DESC_CNT + 2U] BADAPPLE_DMA_DATA;
-static uint8_t tx_buffer[ETH_BUFFER_BYTES] BADAPPLE_DMA_DATA;
+static RxBuffer rx_buffers[ETH_RX_DESC_CNT + 2U] MEDIA_PLAYER_DMA_DATA;
+static uint8_t tx_buffer[ETH_BUFFER_BYTES] MEDIA_PLAYER_DMA_DATA;
 static lan8742_Object_t phy;
 static struct netif *interface;
 static uint32_t last_link_check;
@@ -143,7 +143,7 @@ static void update_link(void)
                                 ? ETH_FULLDUPLEX_MODE : ETH_HALFDUPLEX_MODE;
             if (HAL_ETH_SetMACConfig(&heth, &config) == HAL_OK &&
                 HAL_ETH_Start(&heth) == HAL_OK) {
-                badapple_stats.link_up = 1;
+                media_player_stats.link_up = 1;
                 netif_set_link_up(interface);
             }
         }
@@ -152,14 +152,14 @@ static void update_link(void)
         if (netif_is_link_up(interface)) {
             netif_set_link_down(interface);
             HAL_ETH_Stop(&heth);
-            badapple_stats.link_up = 0;
-            BadApple_LinkLost();
+            media_player_stats.link_up = 0;
+            MediaPlayer_LinkLost();
         }
         break;
     }
 }
 
-err_t BadApple_EthernetInit(struct netif *netif)
+err_t MediaPlayer_EthernetInit(struct netif *netif)
 {
     memset(rx_buffers, 0, sizeof(rx_buffers));
     lan8742_IOCtx_t io = {phy_init, phy_deinit, phy_write, phy_read, phy_tick};
@@ -183,7 +183,7 @@ err_t BadApple_EthernetInit(struct netif *netif)
     return ERR_OK;
 }
 
-void BadApple_EthernetPoll(void)
+void MediaPlayer_EthernetPoll(void)
 {
     uint32_t now = HAL_GetTick();
     if (now - last_link_check >= 100U) {

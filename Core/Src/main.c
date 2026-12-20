@@ -18,7 +18,7 @@
 /* USER CODE END Header */
 /* Includes ------------------------------------------------------------------*/
 #include "main.h"
-#include "badapple.h"
+#include "media_player.h"
 #include "eth.h"
 #include "i2c.h"
 #include "sai.h"
@@ -109,7 +109,7 @@ int main(void)
   MX_I2C3_Init();
   MX_SAI2_Init();
   /* USER CODE BEGIN 2 */
-  BadApple_Init();
+  MediaPlayer_Init();
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -119,7 +119,7 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
-    BadApple_Poll();
+    MediaPlayer_Poll();
   }
   /* USER CODE END 3 */
 }
@@ -241,7 +241,7 @@ void MPU_Config(void)
   HAL_MPU_ConfigRegion(&MPU_InitStruct);
   /* Normal, non-cacheable SRAM shared with the Ethernet and SAI DMA. */
   MPU_InitStruct.Number = MPU_REGION_NUMBER1;
-  MPU_InitStruct.BaseAddress = BADAPPLE_DMA_BASE;
+  MPU_InitStruct.BaseAddress = MEDIA_PLAYER_DMA_BASE;
   MPU_InitStruct.Size = MPU_REGION_SIZE_64KB;
   MPU_InitStruct.SubRegionDisable = 0;
   MPU_InitStruct.TypeExtField = MPU_TEX_LEVEL1;
@@ -250,7 +250,7 @@ void MPU_Config(void)
 
   /* Normal, write-back SDRAM. Clean each finished framebuffer for LTDC. */
   MPU_InitStruct.Number = MPU_REGION_NUMBER2;
-  MPU_InitStruct.BaseAddress = BADAPPLE_SDRAM_BASE;
+  MPU_InitStruct.BaseAddress = MEDIA_PLAYER_SDRAM_BASE;
   MPU_InitStruct.Size = MPU_REGION_SIZE_8MB;
   MPU_InitStruct.TypeExtField = MPU_TEX_LEVEL0;
   MPU_InitStruct.IsShareable = MPU_ACCESS_NOT_SHAREABLE;

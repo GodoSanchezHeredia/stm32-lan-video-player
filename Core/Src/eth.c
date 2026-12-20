@@ -19,7 +19,7 @@
 /* USER CODE END Header */
 /* Includes ------------------------------------------------------------------*/
 #include "eth.h"
-#include "badapple.h"
+#include "media_player.h"
 #include "string.h"
 
 #if defined ( __ICCARM__ ) /*!< IAR Compiler */
@@ -36,8 +36,8 @@ __attribute__((at(0x2004c0a0))) ETH_DMADescTypeDef  DMATxDscrTab[ETH_TX_DESC_CNT
 
 #elif defined ( __GNUC__ ) /* GNU Compiler */
 
-ETH_DMADescTypeDef DMARxDscrTab[ETH_RX_DESC_CNT] BADAPPLE_DMA_DATA; /* Ethernet Rx DMA Descriptors */
-ETH_DMADescTypeDef DMATxDscrTab[ETH_TX_DESC_CNT] BADAPPLE_DMA_DATA;   /* Ethernet Tx DMA Descriptors */
+ETH_DMADescTypeDef DMARxDscrTab[ETH_RX_DESC_CNT] MEDIA_PLAYER_DMA_DATA; /* Ethernet Rx DMA Descriptors */
+ETH_DMADescTypeDef DMATxDscrTab[ETH_TX_DESC_CNT] MEDIA_PLAYER_DMA_DATA;   /* Ethernet Tx DMA Descriptors */
 
 #endif
 ETH_BufferTypeDef Txbuffer[ETH_TX_DESC_CNT * 2U];

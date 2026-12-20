@@ -1,5 +1,5 @@
-#include "badapple.h"
-#include "badapple_net.h"
+#include "media_player.h"
+#include "media_player_net.h"
 #include "fmc.h"
 #include "i2c.h"
 #include "ltdc.h"
@@ -17,23 +17,23 @@
 #define RING_BLOCKS 48U
 #define MONO_PREBUFFER_BLOCKS 12U
 #define COLOR_PREBUFFER_BLOCKS 36U
-#define PCM_HALFWORDS (BADAPPLE_AUDIO_SAMPLES * 2U)
+#define PCM_HALFWORDS (MEDIA_PLAYER_AUDIO_SAMPLES * 2U)
 #define CODEC_ADDRESS 0x34U
-#define VIDEO_SLICE_PIXELS (16U * BADAPPLE_WIDTH)
+#define VIDEO_SLICE_PIXELS (16U * MEDIA_PLAYER_WIDTH)
 
 typedef struct {
-    uint32_t framebuffer[2][BADAPPLE_PIXELS / 2U];
-    uint8_t blocks[RING_BLOCKS][BADAPPLE_MAX_BLOCK_BYTES];
-    uint8_t staged_video[BADAPPLE_COLOR_BYTES];
+    uint32_t framebuffer[2][MEDIA_PLAYER_PIXELS / 2U];
+    uint8_t blocks[RING_BLOCKS][MEDIA_PLAYER_MAX_BLOCK_BYTES];
+    uint8_t staged_video[MEDIA_PLAYER_COLOR_BYTES];
 } PlayerMemory;
 
-static PlayerMemory *const memory = (PlayerMemory *)BADAPPLE_SDRAM_BASE;
+static PlayerMemory *const memory = (PlayerMemory *)MEDIA_PLAYER_SDRAM_BASE;
 _Static_assert(sizeof(PlayerMemory) <= 8U * 1024U * 1024U, "SDRAM capacity");
 _Static_assert(sizeof(memory->framebuffer[0]) % 32U == 0, "LCD cache-line boundary");
-_Static_assert(BADAPPLE_MONO_BYTES + BADAPPLE_PCM_BYTES == 22200U, "Monochrome wire block size");
-_Static_assert(BADAPPLE_MAX_BLOCK_BYTES == 136440U, "Color wire block size");
+_Static_assert(MEDIA_PLAYER_MONO_BYTES + MEDIA_PLAYER_PCM_BYTES == 22200U, "Monochrome wire block size");
+_Static_assert(MEDIA_PLAYER_MAX_BLOCK_BYTES == 136440U, "Color wire block size");
 
-volatile BadAppleStats badapple_stats;
+volatile MediaPlayerStats media_player_stats;
 
 static struct netif network;
 static struct tcp_pcb *client;
@@ -44,7 +44,7 @@ static bool playing;
 static bool rebuffering;
 static unsigned head, queued, partial, video_bytes;
 
-static uint16_t pcm[2][PCM_HALFWORDS] BADAPPLE_DMA_DATA;
+static uint16_t pcm[2][PCM_HALFWORDS] MEDIA_PLAYER_DMA_DATA;
 static DMA_HandleTypeDef audio_dma;
 static volatile uint32_t dma_epoch;
 static volatile bool dma_failed;
@@ -192,7 +192,7 @@ void HAL_SAI_TxCpltCallback(SAI_HandleTypeDef *sai)
 void HAL_SAI_ErrorCallback(SAI_HandleTypeDef *sai)
 {
     if (sai == &hsai_BlockA2) {
-        ++badapple_stats.audio_dma_errors;
+        ++media_player_stats.audio_dma_errors;
         dma_failed = true;
     }
 }
@@ -200,7 +200,7 @@ void HAL_SAI_ErrorCallback(SAI_HandleTypeDef *sai)
 void HAL_LTDC_ReloadEventCallback(LTDC_HandleTypeDef *ltdc)
 {
     if (ltdc == &hltdc && reload_pending) {
-        ++badapple_stats.displayed_frames;
+        ++media_player_stats.displayed_frames;
         reload_pending = false;
     }
 }
@@ -213,7 +213,7 @@ static void disconnected(void *arg, err_t error)
     input_ended = true;
 }
 
-void BadApple_LinkLost(void)
+void MediaPlayer_LinkLost(void)
 {
     if (client != NULL) {
         tcp_abort(client); /* disconnected() detaches the PCB. */
@@ -251,10 +251,10 @@ static err_t accept_client(void *arg, struct tcp_pcb *pcb, err_t error)
         return ERR_ABRT;
     }
     client = pcb;
-    video_bytes = pcb->local_port == COLOR_TCP_PORT ? BADAPPLE_COLOR_BYTES : BADAPPLE_MONO_BYTES;
+    video_bytes = pcb->local_port == COLOR_TCP_PORT ? MEDIA_PLAYER_COLOR_BYTES : MEDIA_PLAYER_MONO_BYTES;
     input_ended = false;
     session = true;
-    ++badapple_stats.sessions;
+    ++media_player_stats.sessions;
     tcp_recv(pcb, receive);
     tcp_err(pcb, disconnected);
     return ERR_OK;
@@ -281,7 +281,7 @@ static void init_network(void)
     IP4_ADDR(&gateway, 0, 0, 0, 0);
     lwip_init();
     if (netif_add(&network, &address, &mask, &gateway, NULL,
-                  BadApple_EthernetInit, ethernet_input) == NULL) {
+                  MediaPlayer_EthernetInit, ethernet_input) == NULL) {
         Error_Handler();
     }
     netif_set_default(&network);
@@ -299,7 +299,7 @@ static void assemble_blocks(void)
 {
     /* Give TCP credit only after copying into the ring. The pending chain is
        bounded by TCP_WND, even when the sender outpaces playback. */
-    const unsigned block_bytes = video_bytes + BADAPPLE_PCM_BYTES;
+    const unsigned block_bytes = video_bytes + MEDIA_PLAYER_PCM_BYTES;
     u16_t copied = 0;
     while (pending != NULL && queued < RING_BLOCKS) {
         unsigned tail = (head + queued) % RING_BLOCKS;
@@ -321,15 +321,15 @@ static void assemble_blocks(void)
         partial += amount;
         if (partial == block_bytes) {
             partial = 0;
-            badapple_stats.queued_blocks = ++queued;
-            ++badapple_stats.received_blocks;
+            media_player_stats.queued_blocks = ++queued;
+            ++media_player_stats.received_blocks;
         }
     }
     if (client != NULL && copied != 0) {
         tcp_recved(client, copied);
     }
     if (input_ended && pending == NULL) {
-        badapple_stats.dropped_partial_bytes += partial;
+        media_player_stats.dropped_partial_bytes += partial;
         partial = 0;
         if (client != NULL) {
             /* The PCB can outlive this playback while TCP completes its close. */
@@ -364,7 +364,7 @@ static void service_audio(void)
     uint32_t elapsed = epoch - serviced_epoch;
     if (dma_failed || elapsed > 1) {
         if (elapsed > 1) {
-            ++badapple_stats.audio_underruns;
+            ++media_player_stats.audio_underruns;
         }
         if (HAL_SAI_DMAStop(&hsai_BlockA2) != HAL_OK) {
             Error_Handler();
@@ -381,22 +381,22 @@ static void service_audio(void)
     }
 
     serviced_epoch = epoch;
-    badapple_stats.dma_stereo_samples += BADAPPLE_AUDIO_SAMPLES;
+    media_player_stats.dma_stereo_samples += MEDIA_PLAYER_AUDIO_SAMPLES;
     unsigned current = epoch & 1U;
     unsigned free_half = current ^ 1U;
     if (audio_valid[free_half]) {
-        ++badapple_stats.played_blocks;
+        ++media_player_stats.played_blocks;
     }
     if (audio_valid[current]) {
         if (video_ready) {
             show_video();
         } else {
-            ++badapple_stats.video_misses;
+            ++media_player_stats.video_misses;
         }
     }
     video_ready = video_pending = false;
 
-    unsigned prebuffer = video_bytes == BADAPPLE_COLOR_BYTES
+    unsigned prebuffer = video_bytes == MEDIA_PLAYER_COLOR_BYTES
                          ? COLOR_PREBUFFER_BLOCKS : MONO_PREBUFFER_BLOCKS;
     if (!playing && (queued >= prebuffer ||
                      (queued != 0 && input_ended && pending == NULL))) {
@@ -405,21 +405,21 @@ static void service_audio(void)
     }
     audio_valid[free_half] = playing && queued != 0;
     if (audio_valid[free_half]) {
-        memcpy(pcm[free_half], memory->blocks[head] + video_bytes, BADAPPLE_PCM_BYTES);
+        memcpy(pcm[free_half], memory->blocks[head] + video_bytes, MEDIA_PLAYER_PCM_BYTES);
         memcpy(memory->staged_video, memory->blocks[head], video_bytes);
         head = (head + 1U) % RING_BLOCKS;
-        badapple_stats.queued_blocks = --queued;
+        media_player_stats.queued_blocks = --queued;
         video_offset = 0;
         video_pending = true;
     } else {
-        memset(pcm[free_half], 0, BADAPPLE_PCM_BYTES);
-        if (playing && !input_ended && video_bytes == BADAPPLE_COLOR_BYTES) {
+        memset(pcm[free_half], 0, MEDIA_PLAYER_PCM_BYTES);
+        if (playing && !input_ended && video_bytes == MEDIA_PLAYER_COLOR_BYTES) {
             playing = false;
             rebuffering = true;
-            ++badapple_stats.audio_rebuffers;
+            ++media_player_stats.audio_rebuffers;
         }
         if ((playing || rebuffering) && !input_ended) {
-            ++badapple_stats.audio_underruns;
+            ++media_player_stats.audio_underruns;
         }
     }
     __DSB();
@@ -437,13 +437,13 @@ static void __attribute__((optimize("O2"))) prepare_video(void)
     static const uint32_t pixels[4] = {0xFFFFFFFFUL, 0x0000FFFFUL, 0xFFFF0000UL, 0};
     uint32_t *back = memory->framebuffer[front ^ 1U];
     unsigned end = video_offset + VIDEO_SLICE_PIXELS;
-    if (end > BADAPPLE_PIXELS) {
-        end = BADAPPLE_PIXELS;
+    if (end > MEDIA_PLAYER_PIXELS) {
+        end = MEDIA_PLAYER_PIXELS;
     }
     uint32_t *const start = back + video_offset / 2U;
     uint32_t *dst = start;
     const uint8_t *video = memory->staged_video;
-    if (video_bytes == BADAPPLE_COLOR_BYTES) {
+    if (video_bytes == MEDIA_PLAYER_COLOR_BYTES) {
         for (unsigned i = video_offset; i < end; i += 2) {
             *dst++ = color_table[video[i]] | ((uint32_t)color_table[video[i + 1]] << 16);
         }
@@ -458,11 +458,11 @@ static void __attribute__((optimize("O2"))) prepare_video(void)
     }
     SCB_CleanDCache_by_Addr(start, (int32_t)((end - video_offset) * sizeof(uint16_t)));
     video_offset = end;
-    video_ready = (video_offset == BADAPPLE_PIXELS);
+    video_ready = (video_offset == MEDIA_PLAYER_PIXELS);
     video_pending = !video_ready;
 }
 
-void BadApple_Init(void)
+void MediaPlayer_Init(void)
 {
     init_sdram();
     for (unsigned i = 0; i < 256U; ++i) {
@@ -478,13 +478,13 @@ void BadApple_Init(void)
     init_audio();
 }
 
-void BadApple_Poll(void)
+void MediaPlayer_Poll(void)
 {
     service_audio();
     if (video_pending && !reload_pending && dma_epoch == serviced_epoch) {
         prepare_video();
     }
-    BadApple_EthernetPoll();
+    MediaPlayer_EthernetPoll();
     assemble_blocks();
     sys_check_timeouts();
 }

@@ -1,5 +1,5 @@
-#ifndef BADAPPLE_LWIP_CC_H
-#define BADAPPLE_LWIP_CC_H
+#ifndef MEDIA_PLAYER_LWIP_CC_H
+#define MEDIA_PLAYER_LWIP_CC_H
 
 #include "main.h"
 

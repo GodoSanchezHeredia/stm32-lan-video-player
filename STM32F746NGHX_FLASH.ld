@@ -53,10 +53,10 @@ MEMORY
 SECTIONS
 {
 
-  .badapple_dma (NOLOAD) :
+  .media_player_dma (NOLOAD) :
   {
     . = ALIGN(32);
-    *(.badapple_dma)
+    *(.media_player_dma)
     . = ALIGN(32);
   } >DMA_RAM
 
