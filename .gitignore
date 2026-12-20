@@ -1,0 +1,23 @@
+# Resultados de compilación y archivos locales de STM32CubeIDE
+/Debug/
+/Release/
+/.metadata/
+*.launch.local
+/.settings/language.settings.xml
+
+# Multimedia local
+/badapple/
+/videos/
+
+# Python y empaquetado
+__pycache__/
+*.py[cod]
+/.venv/
+/build/
+/dist/
+*.spec
+/utils/ffmpeg
+/utils/ffprobe
+/utils/ffmpeg.exe
+/utils/ffprobe.exe
+
