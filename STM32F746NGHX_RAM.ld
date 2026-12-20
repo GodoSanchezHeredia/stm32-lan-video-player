@@ -45,8 +45,13 @@ _Min_Stack_Size = 0x400; /* required amount of stack */
 MEMORY
 {
   RAM    (xrw)    : ORIGIN = 0x20000000,   LENGTH = 320K
-  FLASH    (rx)    : ORIGIN = 0x8000000,   LENGTH = 1024K
+  FLASH    (rx)    : ORIGIN = 0x08000000,  LENGTH = 512K
+  NET_CONFIG_A (r) : ORIGIN = 0x08080000,  LENGTH = 256K
+  NET_CONFIG_B (r) : ORIGIN = 0x080C0000,  LENGTH = 256K
 }
+
+__net_config_a = ORIGIN(NET_CONFIG_A);
+__net_config_b = ORIGIN(NET_CONFIG_B);
 
 /* Sections */
 SECTIONS

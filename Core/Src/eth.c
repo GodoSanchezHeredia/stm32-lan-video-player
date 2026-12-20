@@ -76,11 +76,18 @@ void MX_ETH_Init(void)
   heth.Init.RxBuffLen = 1536;
 
   /* USER CODE BEGIN MACADDRESS */
-  MACAddr[0] = 0x02; /* Locally administered MAC for this direct link. */
-  MACAddr[1] = 0x00;
-  MACAddr[2] = 0x00;
-  MACAddr[4] = 0x04;
-  MACAddr[5] = 0x20;
+  /* Use a stable, locally administered address so boards can share a LAN. */
+  const uint32_t uid[] = {HAL_GetUIDw0(), HAL_GetUIDw1(), HAL_GetUIDw2()};
+  uint64_t mac_suffix = UINT64_C(14695981039346656037);
+  for (unsigned word = 0; word < sizeof(uid) / sizeof(uid[0]); ++word) {
+    for (unsigned shift = 0; shift < 32; shift += 8) {
+      mac_suffix = (mac_suffix ^ (uint8_t)(uid[word] >> shift)) * UINT64_C(1099511628211);
+    }
+  }
+  MACAddr[0] = 0x02;
+  for (unsigned byte = 1; byte < sizeof(MACAddr); ++byte) {
+    MACAddr[byte] = (uint8_t)(mac_suffix >> ((byte - 1U) * 8U));
+  }
 
   /* USER CODE END MACADDRESS */
 

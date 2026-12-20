@@ -1,5 +1,6 @@
 #include "media_player.h"
 #include "media_player_net.h"
+#include "network_config.h"
 #include "fmc.h"
 #include "i2c.h"
 #include "ltdc.h"
@@ -275,17 +276,15 @@ static void listen_on(uint16_t port)
 
 static void init_network(void)
 {
-    ip4_addr_t address, mask, gateway;
-    IP4_ADDR(&address, 192, 168, 4, 20);
-    IP4_ADDR(&mask, 255, 255, 255, 0);
-    IP4_ADDR(&gateway, 0, 0, 0, 0);
+    const ip4_addr_t zero = {0};
     lwip_init();
-    if (netif_add(&network, &address, &mask, &gateway, NULL,
+    if (netif_add(&network, &zero, &zero, &zero, NULL,
                   MediaPlayer_EthernetInit, ethernet_input) == NULL) {
         Error_Handler();
     }
     netif_set_default(&network);
     netif_set_up(&network);
+    NetworkConfig_Init(&network);
     listen_on(MONO_TCP_PORT);
     listen_on(COLOR_TCP_PORT);
 }
@@ -487,4 +486,5 @@ void MediaPlayer_Poll(void)
     MediaPlayer_EthernetPoll();
     assemble_blocks();
     sys_check_timeouts();
+    NetworkConfig_Poll(!session);
 }
